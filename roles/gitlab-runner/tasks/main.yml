@@ -1,0 +1,21 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for gitlab-runner
+- name: Install gitlab packages script
+  ansible.builtin.get_url:
+    dest: ./script.deb.sh
+    group: root
+    mode: '0755'
+    owner: root
+    url: "https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh"
+
+- name: Run script
+  ansible.builtin.shell:
+    cmd: sudo bash ./script.deb.sh
+
+- name: Install gitlab-runner
+  ansible.builtin.apt:
+    install_recommends: true
+    name:
+      - gitlab-runner
+    update_cache: true

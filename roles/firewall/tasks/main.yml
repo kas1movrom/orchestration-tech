@@ -1,0 +1,20 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for firewall
+- name: Enable ssh
+  community.general.ufw:
+    rule: allow
+    port: ssh
+    proto: tcp
+
+- name: Enable http
+  community.general.ufw:
+    rule: allow
+    port: http
+    proto: tcp
+
+- name: Manage firewall
+  community.general.ufw:
+    default: deny
+    direction: incoming
+    state: enabled

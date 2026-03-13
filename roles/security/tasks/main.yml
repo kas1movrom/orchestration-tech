@@ -1,0 +1,12 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for security
+- name: Insert sshd sshd_config
+  ansible.builtin.template:
+    dest: /etc/ssh/sshd_config
+    group: root
+    mode: '0644'
+    owner: root
+    src: sshd_config.j2
+  notify:
+    - Restart sshd

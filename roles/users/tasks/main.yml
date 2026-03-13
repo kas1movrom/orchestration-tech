@@ -1,0 +1,22 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for users
+- name: Add devops user
+  ansible.builtin.user:
+    append: true
+    groups:
+      - sudo
+    home: /home/devops
+    name: devops
+    shell: /bin/bash
+
+- name: Add app user
+  ansible.builtin.user:
+    home: /home/app
+    name: app
+    shell: /bin/bash
+
+- name: Add key
+  ansible.posix.authorized_key:
+    key: "{{ ssh_key }}"
+    user: devops

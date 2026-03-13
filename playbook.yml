@@ -1,0 +1,11 @@
+---
+- name: Control play
+  hosts: target
+  become: true
+  roles:
+    - users
+    - security
+    - packages
+    - firewall
+    - nginx
+    - gitlab-runner
