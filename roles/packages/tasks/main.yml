@@ -5,13 +5,11 @@
   ansible.builtin.apt:
     install_recommends: true
     name:
-      - git
       - curl
+      - vim
       - ca-certificates
       - jq
       - htop
-      - ufw
-      - nginx
     update_cache: true
 
 - name: Create keyrings dir for docker

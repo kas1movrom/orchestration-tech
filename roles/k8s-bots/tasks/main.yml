@@ -1,0 +1,46 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for k8s-bots
+- name: Create namespace bots
+  command: k0s kubectl create namespace bots
+  when: inventory_hostname in groups['controller']
+
+- name: Create gitlab registry secret
+  command: >
+    k0s kubectl create secret docker-registry gitlab-registry
+    --namespace=bots
+    --docker-server={{ registry_server }}
+    --docker-username={{ registry_username }}
+    --docker-password={{ registry_password }}
+  when: inventory_hostname in groups['controller']
+
+- name: Copy k8s manifests to controller
+  copy:
+    src: k8s/
+    dest: "{{ k8s_manifests_dest }}/"
+    owner: root
+    group: root
+    mode: "0644"
+  when: inventory_hostname in groups['controller']
+
+- name: Apply ingress-nginx controller
+  command: k0s kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.12.1/deploy/static/provider/baremetal/deploy.yaml
+  when: inventory_hostname in groups['controller']
+
+- name: Pause for 30 seconds
+  ansible.builtin.pause:
+    seconds: 30
+
+- name: Apply k8s manifests
+  command: k0s kubectl apply -f {{ k8s_manifests_dest }}/
+  register: apply_result
+  changed_when: '"configured" in apply_result.stdout or "created" in apply_result.stdout'
+  when: inventory_hostname in groups['controller']
+
+- name: Wait for pods to be Running
+  shell: k0s kubectl get pods -n bots | grep -c Running
+  register: running_pods
+  until: running_pods.stdout | int >= 3
+  retries: 12
+  delay: 10
+  when: inventory_hostname in groups['controller']

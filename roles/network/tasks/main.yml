@@ -1,0 +1,26 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for network
+- name: Add gitlab.dev.internal entry to /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "172.16.156.128  gitlab.dev.internal"
+
+- name: Create custom CA certificates directory
+  ansible.builtin.file:
+    path: /usr/local/share/ca-certificates/my-custom-ca
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Copy custom certificate to the system
+  ansible.builtin.copy:
+    src: certificate.crt
+    dest: /usr/local/share/ca-certificates/my-custom-ca/certificate.crt
+    mode: '0644'
+    owner: root
+    group: root
+  notify:
+    - update ca certificates
+  

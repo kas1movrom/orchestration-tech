@@ -1,0 +1,98 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for k0s
+- name: Install k0s binary
+  ansible.builtin.shell: curl --proto '=https' --tlsv1.2 -sSf https://get.k0s.sh | sh
+  args:
+    creates: /usr/local/bin/k0s
+
+- name: Create k0s directories
+  ansible.builtin.file:
+    path: /etc/k0s
+    state: directory
+    mode: '0755'
+  when: inventory_hostname in groups['controller']
+
+- name: Initialize config
+  ansible.builtin.shell: k0s config create > /etc/k0s/k0s.yaml
+  args:
+    creates: /etc/k0s/k0s.yaml
+  when: inventory_hostname in groups['controller']
+
+- name: Install controller
+  ansible.builtin.shell: k0s install controller --enable-worker --no-taints -c /etc/k0s/k0s.yaml
+  when: inventory_hostname in groups['controller']
+
+- name: Start k0s controller
+  systemd:
+    name: k0scontroller
+    state: started
+    enabled: yes
+    daemon_reload: yes
+  when: inventory_hostname in groups['controller']
+
+- name: Wait for k0s socket
+  wait_for:
+    path: /run/k0s/status.sock
+    timeout: 120
+  when: inventory_hostname in groups['controller']
+
+- name: Wait for API server
+  wait_for:
+    host: "{{ hostvars[groups['controller'][0]]['ansible_host'] }}"
+    port: 6443
+    timeout: 120
+  when: inventory_hostname in groups['controller']
+
+- name: Generate worker token
+  shell: k0s token create --role=worker
+  register: worker_token_output
+  when: inventory_hostname in groups['controller']
+  changed_when: true
+
+- name: Set token fact
+  set_fact:
+    worker_token: "{{ worker_token_output.stdout }}"
+  when: inventory_hostname in groups['controller']
+
+- name: Write token file
+  copy:
+    content: "{{ hostvars[groups['controller'][0]]['worker_token'] }}"
+    dest: /root/worker-token
+    mode: '0600'
+  when: inventory_hostname in groups['worker']
+
+- name: Install k0s worker
+  shell: k0s install worker --token-file /root/worker-token
+  when: inventory_hostname in groups['worker']
+
+- name: Start k0s worker
+  systemd:
+    name: k0sworker
+    state: started
+    enabled: yes
+    daemon_reload: yes
+  when: inventory_hostname in groups['worker']
+
+- name: Wait for both nodes ready
+  shell: k0s kubectl get nodes --no-headers | grep -c Ready
+  register: nodes_ready
+  until: nodes_ready.stdout | int >= 2
+  retries: 20
+  delay: 15
+  when: inventory_hostname in groups['controller']
+  changed_when: false
+
+- name: Wait for pods in kube-system namespace
+  shell: k0s kubectl get pods -n kube-system | grep -c Running
+  register: pods_ready
+  until: pods_ready.stdout | int >= 9
+  retries: 20
+  delay: 15
+  when: inventory_hostname in groups['controller']
+  changed_when: false
+
+    
+
+
+
