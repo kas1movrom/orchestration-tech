@@ -21,6 +21,8 @@
 
 - name: Install controller
   ansible.builtin.shell: k0s install controller --enable-worker --no-taints -c /etc/k0s/k0s.yaml
+  args:
+    creates: /etc/systemd/system/k0scontroller.service
   when: inventory_hostname in groups['controller']
 
 - name: Start k0s controller
@@ -44,27 +46,41 @@
     timeout: 120
   when: inventory_hostname in groups['controller']
 
+- name: Check if worker is already installed
+  stat:
+    path: /etc/systemd/system/k0sworker.service
+  register: worker_service
+  when: inventory_hostname in groups['worker']
+
 - name: Generate worker token
   shell: k0s token create --role=worker
   register: worker_token_output
-  when: inventory_hostname in groups['controller']
+  when:
+    - inventory_hostname in groups['controller']
+    - hostvars[groups['worker'][0]]['worker_service']['stat']['exists'] == false
   changed_when: true
 
 - name: Set token fact
   set_fact:
     worker_token: "{{ worker_token_output.stdout }}"
-  when: inventory_hostname in groups['controller']
+  when:
+    - inventory_hostname in groups['controller']
+    - hostvars[groups['worker'][0]]['worker_service']['stat']['exists'] == false
 
 - name: Write token file
   copy:
     content: "{{ hostvars[groups['controller'][0]]['worker_token'] }}"
     dest: /root/worker-token
     mode: '0600'
-  when: inventory_hostname in groups['worker']
+  when:
+    - inventory_hostname in groups['worker']
+    - worker_service.stat.exists == false
 
 - name: Install k0s worker
   shell: k0s install worker --token-file /root/worker-token
-  when: inventory_hostname in groups['worker']
+  when:
+    - inventory_hostname in groups['worker']
+    - worker_service.stat.exists == false
 
 - name: Start k0s worker
   systemd:
