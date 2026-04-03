@@ -27,9 +27,13 @@
   command: k0s kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.12.1/deploy/static/provider/baremetal/deploy.yaml
   when: inventory_hostname in groups['controller']
 
-- name: Pause for 30 seconds
-  ansible.builtin.pause:
-    seconds: 30
+- name: Wait for ingress-nginx webhook to be ready
+  command: >
+    k0s kubectl wait --namespace ingress-nginx
+    --for=condition=ready pod
+    --selector=app.kubernetes.io/component=controller
+    --timeout=180s
+  when: inventory_hostname in groups['controller']
 
 - name: Apply k8s manifests
   command: k0s kubectl apply -f {{ k8s_manifests_dest }}/

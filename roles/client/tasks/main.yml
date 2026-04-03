@@ -1,0 +1,62 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for client
+- name: Install curl and ca-certificates
+  apt:
+    name:
+      - curl
+      - ca-certificates
+    state: present
+    update_cache: true
+  become: true
+
+- name: Download kubectl binary
+  get_url:
+    url: https://dl.k8s.io/release/v1.35.0/bin/linux/arm64/kubectl
+    dest: /tmp/kubectl
+    mode: "0755"
+
+- name: Download kubectl checksum
+  get_url:
+    url: https://dl.k8s.io/release/v1.35.0/bin/linux/arm64/kubectl.sha256
+    dest: /tmp/kubectl.sha256
+
+- name: Verify kubectl checksum
+  shell: echo "$(cat /tmp/kubectl.sha256)  /tmp/kubectl" | sha256sum --check
+  register: checksum_result
+  failed_when: '"kubectl: OK" not in checksum_result.stdout'
+
+- name: Install kubectl to /usr/local/bin
+  become: true
+  command: install -o root -g root -m 0755 /tmp/kubectl /usr/local/bin/kubectl
+
+- name: Create ~/.kube directory
+  file:
+    path: "/home/{{ ansible_user }}/.kube"
+    state: directory
+    mode: "0700"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+
+- name: Fetch admin.conf from controller
+  slurp:
+    src: /var/lib/k0s/pki/admin.conf
+  register: admin_conf
+  delegate_to: controller
+  become: true
+
+- name: Write kubeconfig with controller IP
+  copy:
+    content: "{{ admin_conf.content | b64decode | replace('localhost', hostvars['controller']['ansible_host']) }}"
+    dest: "/home/{{ ansible_user }}/.kube/config"
+    mode: "0600"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+
+- name: Check kubectl cluster-info
+  command: kubectl cluster-info
+  register: cluster_info
+
+- name: Print cluster-info output
+  debug:
+    msg: "{{ cluster_info.stdout_lines }}"

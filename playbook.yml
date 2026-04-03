@@ -12,3 +12,8 @@
     # - network
     - k0s
     - k8s-bots
+
+- name: setup client
+  hosts: clients
+  roles:
+    - client
