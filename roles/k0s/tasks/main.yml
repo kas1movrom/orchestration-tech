@@ -1,11 +1,6 @@
 #SPDX-License-Identifier: MIT-0
 ---
 # tasks file for k0s
-- name: Install k0s binary
-  ansible.builtin.shell: curl --proto '=https' --tlsv1.2 -sSf https://get.k0s.sh | sh
-  args:
-    creates: /usr/local/bin/k0s
-
 - name: Create k0s directories
   ansible.builtin.file:
     path: /etc/k0s
@@ -108,7 +103,64 @@
   when: inventory_hostname in groups['controller']
   changed_when: false
 
-    
+- name: Get current CoreDNS configmap
+  shell: k0s kubectl get configmap coredns -n kube-system -o jsonpath='{.data.Corefile}'
+  register: coredns_current
+  changed_when: false
+  when: inventory_hostname in groups['controller']
+
+- name: Patch CoreDNS with gitlab.dev.internal
+  shell: |
+    python3 << 'EOF'
+    import subprocess
+    import sys
+
+    # Получаем текущий Corefile
+    result = subprocess.run(
+        ['k0s', 'kubectl', 'get', 'configmap', 'coredns',
+         '-n', 'kube-system', '-o', 'jsonpath={.data.Corefile}'],
+        capture_output=True, text=True
+    )
+    current = result.stdout
+
+    # Добавляем блок для gitlab
+    addition = """
+    gitlab.dev.internal:53 {
+        hosts {
+            {{ gitlab_ip }} gitlab.dev.internal
+        }
+    }
+    """
+    new_corefile = current + addition
+
+    # Записываем во временный файл и применяем через patch
+    import json
+    patch = json.dumps({"data": {"Corefile": new_corefile}})
+
+    apply = subprocess.run(
+        ['k0s', 'kubectl', 'patch', 'configmap', 'coredns',
+         '-n', 'kube-system', '--type', 'merge', '-p', patch],
+        capture_output=True, text=True
+    )
+    print(apply.stdout)
+    if apply.returncode != 0:
+        print(apply.stderr, file=sys.stderr)
+        sys.exit(apply.returncode)
+    EOF
+  when:
+    - inventory_hostname in groups['controller']
+    - "'gitlab.dev.internal' not in coredns_current.stdout"
+
+- name: Restart CoreDNS to apply changes
+  shell: k0s kubectl delete pod -n kube-system -l k8s-app=kube-dns
+  when:
+    - inventory_hostname in groups['controller']
+    - "'gitlab.dev.internal' not in coredns_current.stdout"
+
+- name: Wait for CoreDNS rollout
+  shell: k0s kubectl rollout status deployment coredns -n kube-system --timeout=799s
+  when: inventory_hostname in groups['controller']
+  changed_when: false
 
 
 

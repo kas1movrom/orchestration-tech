@@ -3,13 +3,6 @@
   hosts: target
   become: true
   roles:
-    - users
-    - security
-    - packages
-    # - firewall
-    # - nginx
-    # - gitlab-runner
-    # - network
     - k0s
     - k8s-bots
 

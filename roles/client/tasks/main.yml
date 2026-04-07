@@ -60,3 +60,34 @@
 - name: Print cluster-info output
   debug:
     msg: "{{ cluster_info.stdout_lines }}"
+
+- name: Copy custom certificate to the system
+  ansible.builtin.copy:
+    src: certificate.crt
+    dest: /tmp/certificate.crt
+    mode: '0644'
+
+- name: Install flux CLI
+  shell: curl -s https://fluxcd.io/install.sh | bash
+  args:
+    creates: /usr/local/bin/flux
+  become: true
+
+- name: Bootstrap flux
+  shell: >
+    flux bootstrap gitlab
+    --hostname=gitlab.dev.internal
+    --token-auth
+    --owner=upper
+    --repository=devops-bot
+    --branch=main
+    --path=flux/
+    --ca-file=/tmp/certificate.crt
+  environment:
+    GITLAB_TOKEN: "{{ gitlab_group_token }}"
+  register: flux_bootstrap_result
+  changed_when: '"already up to date" not in flux_bootstrap_result.stdout'
+
+- name: Print flux bootstrap output
+  debug:
+    msg: "{{ flux_bootstrap_result.stdout_lines }}"
