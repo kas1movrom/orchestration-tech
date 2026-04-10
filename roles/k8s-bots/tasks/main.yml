@@ -45,16 +45,16 @@
     --timeout=180s
   when: inventory_hostname in groups['controller']
 
-- name: Apply k8s manifests
-  command: k0s kubectl apply -f {{ k8s_manifests_dest }}/
-  register: apply_result
-  changed_when: '"configured" in apply_result.stdout or "created" in apply_result.stdout'
-  when: inventory_hostname in groups['controller']
+# - name: Apply k8s manifests
+#   command: k0s kubectl apply -f {{ k8s_manifests_dest }}/
+#   register: apply_result
+#   changed_when: '"configured" in apply_result.stdout or "created" in apply_result.stdout'
+#   when: inventory_hostname in groups['controller']
 
-- name: Wait for pods to be Running
-  shell: k0s kubectl get pods -n bots | grep -c Running
-  register: running_pods
-  until: running_pods.stdout | int >= 3
-  retries: 12
-  delay: 10
-  when: inventory_hostname in groups['controller']
+# - name: Wait for pods to be Running
+#   shell: k0s kubectl get pods -n bots | grep -c Running
+#   register: running_pods
+#   until: running_pods.stdout | int >= 3
+#   retries: 12
+#   delay: 10
+#   when: inventory_hostname in groups['controller']
