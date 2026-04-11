@@ -67,27 +67,83 @@
     dest: /tmp/certificate.crt
     mode: '0644'
 
-- name: Install flux CLI
-  shell: curl -s https://fluxcd.io/install.sh | bash
-  args:
-    creates: /usr/local/bin/flux
-  become: true
+- name: Add prometheus-community helm repo
+  command: helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+  register: repo_add_result
+  failed_when:
+    - repo_add_result.rc != 0
+    - '"already exists" not in repo_add_result.stdout'
+  changed_when: '"already exists" not in repo_add_result.stdout'
 
-- name: Bootstrap flux
+- name: Update helm repos
+  command: helm repo update
+  changed_when: true
+
+- name: Install kube-prometheus-stack
+  command: >
+    helm install monitoring prometheus-community/kube-prometheus-stack
+    --namespace monitoring
+    --create-namespace
+    --set grafana.adminPassword={{ grafana_admin_password }}
+    --set prometheus.prometheusSpec.podMonitorSelectorNilUsesHelmValues=false
+    --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues=false
+  register: helm_install_result
+  failed_when:
+    - helm_install_result.rc != 0
+    - '"cannot re-use a name that is still in use" not in helm_install_result.stderr'
+  changed_when: helm_install_result.rc == 0
+
+- name: Wait for monitoring pods to be Running
   shell: >
-    flux bootstrap gitlab
-    --hostname=gitlab.dev.internal
-    --token-auth
-    --owner=upper
-    --repository=devops-bot
-    --branch=main
-    --path=flux/
-    --ca-file=/tmp/certificate.crt
-  environment:
-    GITLAB_TOKEN: "{{ gitlab_group_token }}"
-  register: flux_bootstrap_result
-  changed_when: '"already up to date" not in flux_bootstrap_result.stdout'
+    kubectl --namespace monitoring get pods -l "release=monitoring"
+    --no-headers | grep -c Running
+  register: monitoring_pods
+  until: monitoring_pods.stdout | int >= 4
+  retries: 20
+  delay: 15
+  changed_when: false
 
-- name: Print flux bootstrap output
+- name: Copy k8s manifests to controller
+  copy:
+    src: k8s/
+    dest: "{{ k8s_manifests_dest }}/"
+    # owner: roman
+    # group: romna
+    # mode: "0644"
+
+- name: Apply monitoring
+  command: kubectl apply -f {{ k8s_manifests_dest }}/
+  changed_when: true
+
+- name: Check svc information
+  command: kubectl get svc -n ingress-nginx
+  register: svc_info
+
+- name: Print svc information
   debug:
-    msg: "{{ flux_bootstrap_result.stdout_lines }}"
+    msg: "{{ svc_info.stdout_lines }}"
+
+# - name: Install flux CLI
+#   shell: curl -s https://fluxcd.io/install.sh | bash
+#   args:
+#     creates: /usr/local/bin/flux
+#   become: true
+
+# - name: Bootstrap flux
+#   shell: >
+#     flux bootstrap gitlab
+#     --hostname=gitlab.dev.internal
+#     --token-auth
+#     --owner=upper
+#     --repository=devops-bot
+#     --branch=main
+#     --path=flux/
+#     --ca-file=/tmp/certificate.crt
+#   environment:
+#     GITLAB_TOKEN: "{{ gitlab_group_token }}"
+#   register: flux_bootstrap_result
+#   changed_when: '"already up to date" not in flux_bootstrap_result.stdout'
+
+# - name: Print flux bootstrap output
+#   debug:
+#     msg: "{{ flux_bootstrap_result.stdout_lines }}"

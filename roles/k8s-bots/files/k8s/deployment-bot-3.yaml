@@ -22,7 +22,7 @@ spec:
         - name: gitlab-registry
       containers:
         - name: bot
-          image: gitlab.dev.internal:5050/upper/devops-bot/true-bot:v0.1.6
+          image: gitlab.dev.internal:5050/upper/devops-bot/true-bot:d37de6ec1ba4a1224109791f87070728388566fb
           ports:
             - containerPort: 5000
           resources:

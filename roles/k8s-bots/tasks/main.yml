@@ -33,6 +33,15 @@
     mode: "0644"
   when: inventory_hostname in groups['controller']
 
+- name: Copy servicemonitor anifest
+  copy:
+    src: servicemonitor.yaml
+    dest: /root/
+    owner: root
+    group: root
+    mode: "0644"
+  when: inventory_hostname in groups['controller']
+ 
 - name: Apply ingress-nginx controller
   command: k0s kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.12.1/deploy/static/provider/baremetal/deploy.yaml
   when: inventory_hostname in groups['controller']
@@ -43,6 +52,11 @@
     --for=condition=ready pod
     --selector=app.kubernetes.io/component=controller
     --timeout=180s
+  when: inventory_hostname in groups['controller']
+
+- name: Wait additional time for webhook to initialize
+  pause:
+    seconds: 15
   when: inventory_hostname in groups['controller']
 
 - name: Apply k8s manifests
